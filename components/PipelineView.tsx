@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { addNote, daysSinceTouch, draftFollowUp, followUpDue, logFollowUp, moveContact } from "@/lib/crm";
+import { addNote, known, daysSinceTouch, draftFollowUp, followUpDue, logFollowUp, moveContact } from "@/lib/crm";
 import { AGENTS, agentById } from "@/lib/seed";
 import { STAGES, type Contact, type Stage } from "@/lib/types";
 import { useDemo } from "./DemoProvider";
@@ -129,7 +129,7 @@ function ContactCard({ c, selected, onOpen, onDrag }: { c: Contact; selected: bo
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold">{c.name}</div>
           <div className="mt-0.5 truncate text-[11px] text-slate-500">
-            {c.area} · {c.budget}
+            {[c.area, c.budget].filter(known).join(" · ") || `via ${c.source}`}
           </div>
         </div>
         <ScoreRing score={c.score} size={32} />

@@ -51,6 +51,6 @@ test("reaching Under contract opens a transaction file", async ({ page }) => {
   await page.getByRole("group", { name: "Move to stage" }).getByRole("button", { name: "Under contract" }).click();
   await expect(page.getByTestId("timeline")).toContainText("Transaction file opened");
   await page.getByTestId("deal-link").click();
-  await expect(page.getByTestId("deal-address")).toContainText("Ben Carter");
+  await expect(page.getByTestId("deal-address")).toContainText("New contract, Oak Park");
   await expect(page.getByTestId("doc-progress")).toContainText("0 of 11 collected");
 });

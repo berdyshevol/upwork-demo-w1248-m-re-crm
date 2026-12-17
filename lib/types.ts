@@ -69,6 +69,8 @@ export interface Contact {
   financing: string;
   /** Day of the last two-way touch (call, email, showing). Drives "follow-up due". */
   lastTouchDay: number;
+  /** False when the lead gave no name; `name` is then a label like "SMS lead (555-0142)". */
+  nameKnown?: boolean;
   events: TimelineEvent[];
 }
 

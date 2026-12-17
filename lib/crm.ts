@@ -12,6 +12,23 @@ export function daysSinceTouch(c: Contact): number {
   return -c.lastTouchDay;
 }
 
+export const NOT_STATED = "Not stated";
+
+export function known(v: string | undefined): v is string {
+  return !!v && v.trim() !== "" && v !== NOT_STATED;
+}
+
+/** "Hi Marcus," or, for a lead that never gave a name, "Hi there,". */
+export function greeting(c: Contact): string {
+  return c.nameKnown === false ? "Hi there," : `Hi ${c.name.split(" ")[0]},`;
+}
+
+/** Display label for a lead with no name: channel plus whatever contact detail exists. */
+export function namelessLabel(source: LeadSource, phone?: string, email?: string): string {
+  const detail = phone || email;
+  return detail ? `${source} lead (${detail})` : `${source} lead`;
+}
+
 export function followUpDue(c: Contact): boolean {
   return c.stage !== "Closed" && daysSinceTouch(c) >= FOLLOW_UP_AFTER_DAYS;
 }
@@ -19,7 +36,9 @@ export function followUpDue(c: Contact): boolean {
 /** The next follow-up message for a contact, drafted from its stage and history. */
 export function draftFollowUp(c: Contact): { channel: "Email" | "SMS"; subject: string; body: string } {
   const agent = agentById(c.agentId);
-  const first = c.name.split(" ")[0];
+  const hi = greeting(c);
+  const area = known(c.area) ? c.area : undefined;
+  const budget = known(c.budget) ? c.budget : undefined;
   const sig = `\n\n${agent.name}\nHarborline Realty`;
   const quiet = daysSinceTouch(c);
   const lastShowing = [...c.events].reverse().find((e) => e.kind === "showing");
@@ -27,38 +46,38 @@ export function draftFollowUp(c: Contact): { channel: "Email" | "SMS"; subject: 
     case "New":
       return {
         channel: c.source === "SMS" ? "SMS" : "Email",
-        subject: `Your ${c.category === "seller" ? "home valuation" : `${c.area} search`}`,
-        body: `Hi ${first}, this is ${agent.name.split(" ")[0]} from Harborline Realty. Thanks for reaching out about ${c.area}${c.budget ? ` (${c.budget})` : ""}. ${c.category === "seller" ? "I can walk you through recent sales next to you and a pricing range." : "I've pulled a few matches you might like."} Do you have 15 minutes today or tomorrow for a quick call?${sig}`,
+        subject: `Your ${c.category === "seller" ? "home valuation" : area ? `${area} search` : "home search"}`,
+        body: `${hi} this is ${agent.name.split(" ")[0]} from Harborline Realty. Thanks for reaching out${area ? ` about ${area}` : ""}${budget ? ` (${budget})` : ""}. ${c.category === "seller" ? "I can walk you through recent sales next to you and a pricing range." : "I've pulled a few matches you might like."} Do you have 15 minutes today or tomorrow for a quick call?${sig}`,
       };
     case "Contacted":
       return {
         channel: "Email",
-        subject: quiet >= FOLLOW_UP_AFTER_DAYS ? `Checking in on your ${c.area} plans` : `Next step for ${c.area}`,
-        body: `Hi ${first}, ${quiet >= FOLLOW_UP_AFTER_DAYS ? `it's been ${quiet} days since we spoke, so I wanted to check in.` : "great talking with you."} ${c.category === "investor" ? "I have two properties with rent rolls that fit your criteria." : c.category === "seller" ? "Your market analysis is ready to review." : "New listings came up that match what you described."} Would you like to set up a time this week?${sig}`,
+        subject: quiet >= FOLLOW_UP_AFTER_DAYS ? `Checking in on your ${area ? `${area} ` : ""}plans` : area ? `Next step for ${area}` : "Next step",
+        body: `${hi} ${quiet >= FOLLOW_UP_AFTER_DAYS ? `it's been ${quiet} days since we spoke, so I wanted to check in.` : "great talking with you."} ${c.category === "investor" ? "I have two properties with rent rolls that fit your criteria." : c.category === "seller" ? "Your market analysis is ready to review." : "New listings came up that match what you described."} Would you like to set up a time this week?${sig}`,
       };
     case "Showing":
       return {
         channel: "SMS",
         subject: "After the showing",
-        body: `Hi ${first}, ${lastShowing ? `following up on the showing (${lastShowing.text.replace(/^Showing:\s*/, "")}). ` : ""}What stood out, and is there one you'd like to see again or write an offer on? I can pull comparable sales tonight.${sig}`,
+        body: `${hi} ${lastShowing ? `following up on the showing (${lastShowing.text.replace(/^Showing:\s*/, "")}). ` : ""}What stood out, and is there one you'd like to see again or write an offer on? I can pull comparable sales tonight.${sig}`,
       };
     case "Offer":
       return {
         channel: "Email",
         subject: "Offer status update",
-        body: `Hi ${first}, quick update: the offer is with the listing agent and we expect a response within 24-48 hours. I'll call you the moment we hear back. In the meantime, keep your lender on standby for the appraisal order.${sig}`,
+        body: `${hi} quick update: the offer is with the listing agent and we expect a response within 24-48 hours. I'll call you the moment we hear back. In the meantime, keep your lender on standby for the appraisal order.${sig}`,
       };
     case "Under contract":
       return {
         channel: "Email",
         subject: "Under contract: what happens next",
-        body: `Hi ${first}, congratulations on going under contract! Your transaction checklist is open. Next up are the inspection and appraisal, and I'll send reminders before every deadline so nothing slips.${sig}`,
+        body: `${hi} congratulations on going under contract! Your transaction checklist is open. Next up are the inspection and appraisal, and I'll send reminders before every deadline so nothing slips.${sig}`,
       };
     case "Closed":
       return {
         channel: "Email",
         subject: "Thank you",
-        body: `Hi ${first}, congratulations again on closing! If you know anyone thinking about buying or selling, I'd be grateful for an introduction. I'll check in on your one-month anniversary.${sig}`,
+        body: `${hi} congratulations again on closing! If you know anyone thinking about buying or selling, I'd be grateful for an introduction. I'll check in on your one-month anniversary.${sig}`,
       };
   }
 }
@@ -144,26 +163,30 @@ export function addLeadToPipeline(
   const seq = state.seq + 3;
   const id = `c-${seq}`;
   const agent = agentById(input.q.agentId);
-  const fromLooksLikeName = input.from && /^[A-Za-z]/.test(input.from) ? input.from : undefined;
+  const fromLooksLikeName = input.from && /^[A-Za-z]/.test(input.from) ? input.from.trim() : undefined;
   const factName = input.q.facts.name;
-  const name =
-    fromLooksLikeName && (!factName || fromLooksLikeName.includes(factName)) ? fromLooksLikeName : factName || fromLooksLikeName || "New lead";
+  const phone = input.q.facts.phone ?? (input.from && /^\+?\d/.test(input.from) ? input.from.trim() : "");
+  const email = input.q.facts.email ?? "";
+  const realName =
+    fromLooksLikeName && (!factName || fromLooksLikeName.includes(factName)) ? fromLooksLikeName : factName || fromLooksLikeName;
+  const name = realName || namelessLabel(input.source, phone, email);
   const snippet = input.message.trim().replace(/\s+/g, " ").slice(0, 110);
   const contact: Contact = {
     id,
     name,
-    email: input.q.facts.email ?? "",
-    phone: input.q.facts.phone ?? (input.from && /^\+?\d/.test(input.from) ? input.from : ""),
+    nameKnown: !!realName,
+    email,
+    phone,
     category: input.q.category,
     readiness: input.q.readiness,
     score: input.q.score,
     stage: "New",
     agentId: agent.id,
     source: input.source,
-    budget: input.q.facts.budget ?? "Not stated",
-    area: input.q.facts.area ?? "Not stated",
-    timeline: input.q.facts.timeline ?? "Not stated",
-    financing: input.q.facts.financing ?? "Not stated",
+    budget: input.q.facts.budget ?? NOT_STATED,
+    area: input.q.facts.area ?? NOT_STATED,
+    timeline: input.q.facts.timeline ?? NOT_STATED,
+    financing: input.q.facts.financing ?? NOT_STATED,
     lastTouchDay: 0,
     events: [
       { id: `ev-${seq - 2}`, day: 0, time, kind: "lead", text: `Lead captured from ${input.source.toLowerCase()}: "${snippet}${input.message.length > 110 ? "..." : ""}"` },

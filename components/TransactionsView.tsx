@@ -40,7 +40,7 @@ export function TransactionsView() {
         <SampleTag />
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" role="tablist" aria-label="Deals">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" role="tablist" aria-label="Deals">
         {state.deals.map((d) => {
           const p = docProgress(d);
           const next = d.milestones.find((m) => !m.done);
@@ -160,8 +160,8 @@ function DealDetail({ deal }: { deal: Deal }) {
         </ol>
       </Card>
 
-      <div className="grid gap-4 xl:grid-cols-[1.25fr_1fr]">
-        <Card>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <Card className="min-w-0">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <h3 className="text-sm font-semibold">Document checklist</h3>
             <span className="text-xs text-slate-600" data-testid="doc-progress">
@@ -199,7 +199,7 @@ function DealDetail({ deal }: { deal: Deal }) {
           </ul>
         </Card>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Card>
             <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
               <h3 className="text-sm font-semibold">Upcoming automated reminders</h3>

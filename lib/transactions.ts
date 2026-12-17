@@ -128,7 +128,7 @@ export function dealFromContact(c: Contact, id: string): Deal {
   return {
     id,
     contactId: c.id,
-    address: `New contract for ${c.name} (${c.area})`,
+    address: c.area && c.area !== "Not stated" ? `New contract, ${c.area} (address to be confirmed)` : "New contract (address to be confirmed)",
     side: c.category === "seller" ? "Listing side" : "Buyer side",
     price: 0,
     clientName: c.name,

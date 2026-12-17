@@ -199,7 +199,7 @@ export function LeadsView() {
         </div>
       </Card>
 
-      <div className="space-y-5">
+      <div className="order-first space-y-5 lg:order-none">
         <Card className="p-4 sm:p-5">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>

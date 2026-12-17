@@ -56,7 +56,7 @@ export function detectTiming(text: string): Timing | undefined {
 
 export function detectFinancing(text: string, category: Category): { label: string; points: number } | undefined {
   const t = text.toLowerCase();
-  if (has(t, ["cash buyer", "all cash", "paying cash", /\bcash\b/])) return { label: "Cash", points: 22 };
+  if (has(t, ["cash buyer", "all cash", "paying cash", "in cash", "cash offer", /(?<!on[\s-])\bcash\b(?![\s-]*(flow|on[\s-]cash))/])) return { label: "Cash", points: 22 };
   if (has(t, ["pre-approved", "preapproved", "pre approved", "pre-qualified", "prequalified"])) return { label: "Pre-approved", points: 20 };
   if (category === "seller" && has(t, ["renovated", "updated", "bed", "bath"])) return { label: "Property details shared", points: 8 };
   if (category === "renter" && has(t, ["income", "references", "credit"])) return { label: "Rental application ready", points: 10 };
@@ -92,7 +92,7 @@ export function routeLead(
   const parts = [`${capitalize(category)} specialist`];
   if (area && agent.areas.includes(area)) parts.push(`covers ${area}`);
   const n = load[agent.id];
-  if (n !== undefined) parts.push(`${n} active leads`);
+  if (n !== undefined) parts.push(`${n} active ${n === 1 ? "lead" : "leads"}`);
   return { agent, reason: parts.join(", ") };
 }
 
