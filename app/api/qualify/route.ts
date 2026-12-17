@@ -1,34 +1,29 @@
 import { cookies } from "next/headers";
-import { buildPrompt, MAX_MESSAGE_CHARS } from "@/lib/ai";
+import { buildPrompt } from "@/lib/ai";
 import { createJob } from "@/lib/gateway";
 import { cookieValue, HANDLE_COOKIE_PREFIX, HANDLE_TTL_SECONDS, newHandle } from "@/lib/handle";
+import { allow, clientIp } from "@/lib/ratelimit";
+import { readQualifyInput } from "@/lib/request";
 
 /**
  * Starts a no-key qualification on the author's shared model. The prompt is
- * built here from the lead text, so this route cannot be used as a generic
- * relay. Stores nothing on the server: the browser gets a random handle and
- * the gateway job id travels in a signed httpOnly cookie (lib/handle.ts).
+ * built here from the lead text (length-capped), so this route is not a
+ * generic relay, and the poll route returns only structured fields. Stores
+ * nothing visitor-visible on the server: the browser gets a random handle
+ * and the gateway job id travels in a signed httpOnly cookie (lib/handle.ts).
  */
 export async function POST(req: Request) {
-  let message = "";
-  let load: Record<string, number> = {};
-  try {
-    const body = (await req.json()) as { message?: unknown; load?: unknown };
-    message = typeof body.message === "string" ? body.message : "";
-    if (body.load && typeof body.load === "object") {
-      for (const [k, v] of Object.entries(body.load as Record<string, unknown>)) {
-        if (/^[a-z]{1,16}$/.test(k) && typeof v === "number" && v >= 0 && v < 1000) load[k] = Math.round(v);
-      }
-    }
-  } catch {
-    load = {};
-  }
-  if (!message.trim()) return Response.json({ error: "Paste a lead message first." }, { status: 400 });
-  if (message.length > MAX_MESSAGE_CHARS) return Response.json({ error: "Lead message is too long." }, { status: 413 });
+  const parsed = readQualifyInput(await req.json().catch(() => null));
+  if (!parsed.ok) return Response.json({ error: parsed.error }, { status: parsed.status });
 
   const secret = process.env.DEMO_HANDLE_SECRET;
   const base = secret ? process.env.DEMO_LLM_URL : undefined;
-  const result = await createJob(base, buildPrompt(message, load));
+  if (!base) return Response.json({ error: "Shared model is not configured on this deploy.", reason: "off" }, { status: 503 });
+  if (!allow(clientIp(req))) {
+    return Response.json({ error: "Too many requests, try again in a minute.", reason: "rate_limited" }, { status: 429 });
+  }
+
+  const result = await createJob(base, buildPrompt(parsed.input.message, parsed.input.load));
   if (!result.ok) {
     const status = result.reason === "off" ? 503 : result.reason === "rate_limited" ? 429 : 502;
     return Response.json({ error: result.message, reason: result.reason }, { status });

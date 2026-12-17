@@ -1,17 +1,24 @@
 import { cookies } from "next/headers";
 import { pollJob } from "@/lib/gateway";
 import { HANDLE_COOKIE_PREFIX, isHandle, verifyCookie } from "@/lib/handle";
+import { finishQualification, readQualifyInput } from "@/lib/request";
 
 /**
- * One status check of a shared-model job; the browser polls this with the
- * handle it got from POST /api/qualify. Only the browser holding the signed
- * cookie for that handle can read the answer: unknown handle -> 404,
- * tampered cookie -> 403.
+ * One status check of a shared-model job. The browser posts the same
+ * {message, load} it started with; only the browser holding the signed
+ * cookie for that handle can poll (unknown handle -> 404, tampered -> 403).
+ *
+ * The raw model text is never returned: when the job is done the server
+ * parses it into a Qualification, or substitutes the deterministic result
+ * (`parsed: false`) if the text is not a valid qualification.
  */
-export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id: handle } = await ctx.params;
   const headers = { "cache-control": "no-store" };
   if (!isHandle(handle)) return Response.json({ status: "error", message: "Not found." }, { status: 404, headers });
+
+  const input = readQualifyInput(await req.json().catch(() => null));
+  if (!input.ok) return Response.json({ status: "error", message: input.error }, { status: input.status, headers });
 
   const jar = await cookies();
   const name = `${HANDLE_COOKIE_PREFIX}${handle}`;
@@ -27,6 +34,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   }
 
   const result = await pollJob(process.env.DEMO_LLM_URL, verified.jobId);
-  if (result.status !== "running") jar.delete({ name, path: "/api/qualify" });
-  return Response.json(result, { headers });
+  if (result.status === "running") return Response.json({ status: "running" }, { headers });
+  jar.delete({ name, path: "/api/qualify" });
+  if (result.status === "error") return Response.json({ status: "error", message: result.message }, { headers });
+  const { qualification, parsed } = finishQualification(result.response, input.input);
+  return Response.json({ status: "done", qualification, parsed }, { headers });
 }

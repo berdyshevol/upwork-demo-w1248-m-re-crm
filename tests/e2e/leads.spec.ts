@@ -45,12 +45,13 @@ test("a browsing lead comes out cold", async ({ page }) => {
   await expect(page.getByTestId("lead-readiness")).toHaveText("cold");
 });
 
-const AI = {
+// what the server returns after parsing the model's JSON (raw text never reaches the browser)
+const QUAL = {
   score: 77,
   category: "buyer",
   readiness: "hot",
-  agent_id: "jordan",
-  routing_reason: "Relocation buyer, Jordan covers Lakeview",
+  agentId: "jordan",
+  routingReason: "Relocation buyer, Jordan covers Lakeview",
   summary: "Relocating buyer with a firm date.",
   signals: ["Relocating", "Pre-approved"],
   facts: { name: "Alicia", budget: "$425k", area: "Riverside" },
@@ -62,7 +63,7 @@ test("the model answer replaces the rules result when the shared model responds"
   await page.route("**/api/qualify", (r) => r.fulfill({ json: { id: handle } }));
   let polls = 0;
   await page.route(`**/api/qualify/${handle}`, (r) =>
-    r.fulfill({ json: ++polls < 2 ? { status: "running" } : { status: "done", response: "Here you go:\n" + JSON.stringify(AI) } }),
+    r.fulfill({ json: ++polls < 2 ? { status: "running" } : { status: "done", parsed: true, qualification: QUAL } }),
   );
   await page.goto("/leads");
   await page.getByTestId("inbox-in-1").click();
@@ -77,7 +78,7 @@ test("the model answer replaces the rules result when the shared model responds"
 test("a malformed model answer keeps the rules result instead of breaking", async ({ page }) => {
   const handle = "5f7c2a10-1234-4abc-8def-0123456789ab";
   await page.route("**/api/qualify", (r) => r.fulfill({ json: { id: handle } }));
-  await page.route(`**/api/qualify/${handle}`, (r) => r.fulfill({ json: { status: "done", response: "I am not JSON" } }));
+  await page.route(`**/api/qualify/${handle}`, (r) => r.fulfill({ json: { status: "done", parsed: false, qualification: { ...QUAL, score: 1 } } }));
   await page.goto("/leads");
   await page.getByRole("button", { name: "Qualify lead" }).click();
   await expect(page.getByTestId("fallback-note")).toContainText("could not be read", { timeout: 15_000 });
@@ -90,5 +91,7 @@ test("the qualify API refuses empty input and reports the shared model off witho
   const off = await request.post("/api/qualify", { data: { message: "pre-approved buyer" } });
   expect(off.status()).toBe(503);
   expect((await off.json()).reason).toBe("off");
-  expect((await request.get("/api/qualify/not-a-handle")).status()).toBe(404);
+  expect((await request.post("/api/qualify", { data: { message: "x".repeat(2001) } })).status()).toBe(413);
+  expect((await request.post("/api/qualify/not-a-handle", { data: { message: "hi" } })).status()).toBe(404);
+  expect((await request.get("/api/qualify/not-a-handle")).status()).toBe(405);
 });

@@ -82,6 +82,15 @@ export function LeadsView() {
       setAi({ kind: "done", via: label, prevScore: base.score });
     };
 
+    const acceptStructured = (q: Qualification, parsed: boolean, label: string) => {
+      if (!live()) return;
+      if (!parsed) return setAi({ kind: "fallback", message: "The model's answer could not be read, so the rules-engine result is kept." });
+      setResult(q);
+      setReply(q.reply);
+      setQSource("shared-ai");
+      setAi({ kind: "done", via: label, prevScore: base.score });
+    };
+
     if (byok) {
       const label = `${MODELS[byok.provider].label} ${byok.model}, your key`;
       setAi({ kind: "working", via: label, startedAt: Date.now() });
@@ -112,10 +121,20 @@ export function LeadsView() {
       while (live() && Date.now() - started < POLL_LIMIT_MS) {
         await new Promise((r) => setTimeout(r, POLL_MS));
         if (!live()) return;
-        const p = await fetch(`/api/qualify/${body.id}`, { cache: "no-store" });
-        const j = (await p.json().catch(() => ({ status: "error", message: "Bad response" }))) as { status: string; response?: string; message?: string };
+        const p = await fetch(`/api/qualify/${body.id}`, {
+          method: "POST",
+          cache: "no-store",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ message: text, load }),
+        });
+        const j = (await p.json().catch(() => ({ status: "error", message: "Bad response" }))) as {
+          status: string;
+          qualification?: Qualification;
+          parsed?: boolean;
+          message?: string;
+        };
         if (j.status === "running") continue;
-        if (j.status === "done" && j.response) return accept(j.response, "shared-ai", label);
+        if (j.status === "done" && j.qualification) return acceptStructured(j.qualification, j.parsed === true, label);
         return live() && setAi({ kind: "fallback", message: `${j.message ?? "Shared AI failed"}. Showing the rules-engine result.` });
       }
       if (live()) setAi({ kind: "fallback", message: "Shared AI took too long, showing the rules-engine result." });
